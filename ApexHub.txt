@@ -1,13 +1,15 @@
+
 --[[
     ====================================================================
       APEX HUB  |  99 Nights in the Forest  |  All-in-One Unified Build
     ====================================================================
-      - Animated intro (blur + music + wave) branded "APEX HUB"
-        (same font / size / colors as the original intro text)
+      - Cinematic intro: logo reveal, shine sweep, floating particles,
+        glow ring, progress bar, blur + rotating music (click to skip)
       - Fully custom animated GUI: toggles, sliders, dropdowns,
         color pickers, chip grids, notifications, FPS/ping HUD
       - All features from the merged source scripts, de-duplicated
-      - UI Toggle key: K   |   Floating rainbow open button
+      - UI Toggle key: K   |   Floating logo open button
+      - Responsive: window and intro scale automatically per device
       - External access: getgenv().ApexHub.State / .Notify
     ====================================================================
 ]]
@@ -51,7 +53,7 @@ do
 end
 
 ----------------------------------------------------------------
--- INTRO  (Apex Hub branding - same font, size and colors as original)
+-- INTRO  (cinematic Apex Hub reveal, click anywhere to skip)
 ----------------------------------------------------------------
 task.spawn(function()
     local Players = game:GetService("Players")
@@ -59,6 +61,9 @@ task.spawn(function()
     local Lighting = game:GetService("Lighting")
     local player = Players:FindFirstChildOfClass("Player")
     if not player then return end
+
+    local ACCENT = Color3.fromRGB(255, 64, 64)
+    local ACCENT_SOFT = Color3.fromRGB(255, 110, 110)
 
     -- 6 rotating songs
     local songs = {
@@ -87,11 +92,25 @@ task.spawn(function()
     end)
     print("[Apex Hub] Intro song " .. currentIndex .. "/" .. #songs)
 
-    local INTRO_DURATION = 9
+    local INTRO_DURATION = 8
+    local skipped = false
+    local finished = false
+
+    -- responsive: intro scales with the device
+    local vpX, vpY = 1280, 720
+    pcall(function()
+        local cam = Workspace.CurrentCamera
+        if cam then
+            local vp = cam.ViewportSize
+            vpX, vpY = vp.X, vp.Y
+        end
+    end)
+    local deviceScale = math.clamp(math.min(vpX / 900, vpY / 700), 0.55, 1.2)
 
     local blur = Instance.new("BlurEffect")
-    blur.Size = 56
+    blur.Size = 0
     blur.Parent = Lighting
+    TweenService:Create(blur, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 46 }):Play()
 
     local introGui = Instance.new("ScreenGui")
     introGui.Name = "ApexHubIntro"
@@ -103,29 +122,72 @@ task.spawn(function()
     if not okCore or introGui.Parent == nil then
         introGui.Parent = player:WaitForChild("PlayerGui", 10)
     end
-    if not introGui.Parent then return end
+    if not introGui.Parent then
+        pcall(function() blur:Destroy() end)
+        return
+    end
 
-    -- wave image (animated pulse)
-    local waveImage = Instance.new("ImageLabel", introGui)
-    waveImage.Size = UDim2.new(0, 200, 0, 80)
-    waveImage.Position = UDim2.new(0.5, -100, 0.3, -40)
-    waveImage.BackgroundTransparency = 1
-    waveImage.Image = "rbxassetid://6031098373"
-    waveImage.ScaleType = Enum.ScaleType.Fit
-    waveImage.ImageTransparency = 0.3
-    waveImage.ZIndex = 105
+    -- stage (scaled root so the whole intro fits small screens)
+    local stage = Instance.new("Frame", introGui)
+    stage.Size = UDim2.fromScale(1, 1)
+    stage.BackgroundTransparency = 1
+    stage.ZIndex = 100
+    local stageScale = Instance.new("UIScale", stage)
+    stageScale.Scale = deviceScale
 
-    TweenService:Create(waveImage, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-        ImageTransparency = 0.1
-    }):Play()
-    TweenService:Create(waveImage, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-        Size = UDim2.new(0, 220, 0, 90)
+    -- subtle dark backdrop for contrast
+    local backdrop = Instance.new("Frame", stage)
+    backdrop.Size = UDim2.fromScale(1, 1)
+    backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    backdrop.BackgroundTransparency = 1
+    backdrop.BorderSizePixel = 0
+    backdrop.ZIndex = 101
+    TweenService:Create(backdrop, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.25 }):Play()
+
+    -- rotating glow ring behind the logo
+    local glowRing = Instance.new("Frame", stage)
+    glowRing.AnchorPoint = Vector2.new(0.5, 0.5)
+    glowRing.Position = UDim2.new(0.5, 0, 0.3, 0)
+    glowRing.Size = UDim2.fromOffset(150, 150)
+    glowRing.BackgroundColor3 = ACCENT
+    glowRing.BackgroundTransparency = 0.9
+    glowRing.BorderSizePixel = 0
+    glowRing.ZIndex = 102
+    local glowCorner = Instance.new("UICorner", glowRing)
+    glowCorner.CornerRadius = UDim.new(1, 0)
+    local glowStroke = Instance.new("UIStroke", glowRing)
+    glowStroke.Color = ACCENT
+    glowStroke.Thickness = 2.5
+    glowStroke.Transparency = 0.35
+    local glowGrad = Instance.new("UIGradient", glowStroke)
+    glowGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.5, ACCENT),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+    })
+    glowGrad.Rotation = 0
+    TweenService:Create(glowGrad, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
+    local glowPulse = TweenService:Create(glowRing, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromOffset(168, 168) }):Play()
+
+    -- logo image (provided by the user) with pop-in
+    local logo = Instance.new("ImageLabel", stage)
+    logo.AnchorPoint = Vector2.new(0.5, 0.5)
+    logo.Position = UDim2.new(0.5, 0, 0.3, 0)
+    logo.Size = UDim2.fromOffset(40, 40)
+    logo.BackgroundTransparency = 1
+    logo.Image = "rbxthumb://type=Asset&id=80162879592098&w=420&h=420"
+    logo.ImageTransparency = 1
+    logo.ZIndex = 110
+    TweenService:Create(logo, TweenInfo.new(0.9, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.fromOffset(118, 118),
+        ImageTransparency = 0,
     }):Play()
 
     -- hub name: SAME font / size / red colors as the original intro text
-    local hubTag = Instance.new("TextLabel", introGui)
-    hubTag.Size = UDim2.new(0, 520, 0, 80)
-    hubTag.Position = UDim2.new(1, 60, 0.45, -40)
+    local hubTag = Instance.new("TextLabel", stage)
+    hubTag.AnchorPoint = Vector2.new(0.5, 0.5)
+    hubTag.Position = UDim2.new(0.5, 560, 0.5, 6)
+    hubTag.Size = UDim2.fromOffset(600, 90)
     hubTag.BackgroundTransparency = 1
     hubTag.Text = "APEX HUB"
     hubTag.Font = Enum.Font.SourceSansBold
@@ -133,24 +195,144 @@ task.spawn(function()
     hubTag.TextColor3 = Color3.fromRGB(255, 0, 0)
     hubTag.TextStrokeColor3 = Color3.fromRGB(180, 0, 0)
     hubTag.TextStrokeTransparency = 0
+    hubTag.TextTransparency = 1
     hubTag.TextXAlignment = Enum.TextXAlignment.Center
-    hubTag.TextTransparency = 0
-    hubTag.ZIndex = 110
+    hubTag.ZIndex = 112
+    TweenService:Create(hubTag, TweenInfo.new(1.1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0.5, 0, 0.5, 6),
+        TextTransparency = 0,
+    }):Play()
 
-    -- small wave decoration under the text
-    local waveDeco = Instance.new("ImageLabel", introGui)
-    waveDeco.Size = UDim2.new(0, 300, 0, 20)
-    waveDeco.Position = UDim2.new(0.5, -150, 0.7, -10)
+    -- moving shine across the title
+    local shine = Instance.new("UIGradient", hubTag)
+    shine.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 40, 40)),
+        ColorSequenceKeypoint.new(0.42, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(255, 210, 210)),
+        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(255, 40, 40)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 40, 40)),
+    })
+    shine.Offset = Vector2.new(-1.2, 0)
+    task.spawn(function()
+        while not finished do
+            local t = TweenService:Create(shine, TweenInfo.new(1.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Offset = Vector2.new(1.2, 0) })
+            t:Play()
+            t.Completed:Wait()
+            if finished then break end
+            shine.Offset = Vector2.new(-1.2, 0)
+            task.wait(0.4)
+        end
+    end)
+
+    -- soft breathing on the title (no ugly hard blink)
+    local titlePulse = TweenService:Create(hubTag, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { TextTransparency = 0.18 }):Play()
+
+    -- subtitle fades in under the name
+    local subtitle = Instance.new("TextLabel", stage)
+    subtitle.AnchorPoint = Vector2.new(0.5, 0.5)
+    subtitle.Position = UDim2.new(0.5, 0, 0.5, 66)
+    subtitle.Size = UDim2.fromOffset(500, 26)
+    subtitle.BackgroundTransparency = 1
+    subtitle.Text = "9 9   N I G H T S   I N   T H E   F O R E S T"
+    subtitle.Font = Enum.Font.SourceSans
+    subtitle.TextSize = 19
+    subtitle.TextColor3 = Color3.fromRGB(235, 235, 235)
+    subtitle.TextTransparency = 1
+    subtitle.ZIndex = 112
+    task.wait(0.9)
+    TweenService:Create(subtitle, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 0.2 }):Play()
+
+    -- wave decoration under the text
+    local waveDeco = Instance.new("ImageLabel", stage)
+    waveDeco.AnchorPoint = Vector2.new(0.5, 0.5)
+    waveDeco.Position = UDim2.new(0.5, 0, 0.66, 0)
+    waveDeco.Size = UDim2.fromOffset(300, 18)
     waveDeco.BackgroundTransparency = 1
     waveDeco.Image = "rbxassetid://6031098373"
     waveDeco.ScaleType = Enum.ScaleType.Fit
-    waveDeco.ImageTransparency = 0.5
+    waveDeco.ImageColor3 = ACCENT
+    waveDeco.ImageTransparency = 1
     waveDeco.ZIndex = 105
-
-    TweenService:Create(waveDeco, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+    TweenService:Create(waveDeco, TweenInfo.new(0.8), { ImageTransparency = 0.45 }):Play()
+    local wavePulse = TweenService:Create(waveDeco, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
         ImageTransparency = 0.2,
-        Size = UDim2.new(0, 320, 0, 25)
+        Size = UDim2.fromOffset(330, 22),
     }):Play()
+
+    -- floating particles rising from the bottom
+    task.spawn(function()
+        while not finished do
+            local dot = Instance.new("Frame", stage)
+            local size = math.random(4, 8)
+            dot.Size = UDim2.fromOffset(size, size)
+            dot.Position = UDim2.new(math.random() * 0.9 + 0.05, 0, 1.05, 0)
+            dot.AnchorPoint = Vector2.new(0.5, 0.5)
+            dot.BackgroundColor3 = math.random() > 0.5 and ACCENT or ACCENT_SOFT
+            dot.BackgroundTransparency = math.random(35, 70) / 100
+            dot.BorderSizePixel = 0
+            dot.ZIndex = 103
+            local dc = Instance.new("UICorner", dot)
+            dc.CornerRadius = UDim.new(1, 0)
+            local dur = math.random(22, 40) / 10
+            local drift = math.random(-60, 60)
+            local up = TweenService:Create(dot, TweenInfo.new(dur, Enum.EasingStyle.Linear), {
+                Position = UDim2.new(dot.Position.X.Scale, dot.Position.X.Offset + drift, -0.05, 0),
+                BackgroundTransparency = 1,
+            })
+            up:Play()
+            game:GetService("Debris"):AddItem(dot, dur + 0.2)
+            task.wait(math.random(12, 30) / 100)
+        end
+    end)
+
+    -- progress bar at the bottom
+    local progBack = Instance.new("Frame", stage)
+    progBack.AnchorPoint = Vector2.new(0.5, 0.5)
+    progBack.Position = UDim2.new(0.5, 0, 0.85, 0)
+    progBack.Size = UDim2.fromOffset(300, 6)
+    progBack.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+    progBack.BackgroundTransparency = 0.2
+    progBack.BorderSizePixel = 0
+    progBack.ZIndex = 112
+    local progCorner = Instance.new("UICorner", progBack)
+    progCorner.CornerRadius = UDim.new(1, 0)
+    local progFill = Instance.new("Frame", progBack)
+    progFill.Size = UDim2.new(0, 0, 1, 0)
+    progFill.BackgroundColor3 = ACCENT
+    progFill.BorderSizePixel = 0
+    progFill.ZIndex = 113
+    local progFillCorner = Instance.new("UICorner", progFill)
+    progFillCorner.CornerRadius = UDim.new(1, 0)
+    local progGrad = Instance.new("UIGradient", progFill)
+    progGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, ACCENT),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 160, 160)),
+    })
+    progGrad.Rotation = 0
+    TweenService:Create(progFill, TweenInfo.new(INTRO_DURATION, Enum.EasingStyle.Linear), { Size = UDim2.new(1, 0, 1, 0) }):Play()
+
+    -- skip hint + invisible skip button (whole screen)
+    local hint = Instance.new("TextLabel", stage)
+    hint.AnchorPoint = Vector2.new(0.5, 0.5)
+    hint.Position = UDim2.new(0.5, 0, 0.9, 0)
+    hint.Size = UDim2.fromOffset(300, 18)
+    hint.BackgroundTransparency = 1
+    hint.Text = "click anywhere to skip"
+    hint.Font = Enum.Font.SourceSans
+    hint.TextSize = 14
+    hint.TextColor3 = Color3.fromRGB(200, 200, 200)
+    hint.TextTransparency = 0.55
+    hint.ZIndex = 112
+    local hintPulse = TweenService:Create(hint, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { TextTransparency = 0.85 }):Play()
+
+    local skipBtn = Instance.new("TextButton", stage)
+    skipBtn.Size = UDim2.fromScale(1, 1)
+    skipBtn.BackgroundTransparency = 1
+    skipBtn.Text = ""
+    skipBtn.ZIndex = 120
+    skipBtn.MouseButton1Click:Connect(function()
+        skipped = true
+    end)
 
     -- music (best effort, works on executors with getcustomasset)
     local snd
@@ -167,37 +349,39 @@ task.spawn(function()
         end
     end)
 
-    -- slide the name into the center
-    TweenService:Create(hubTag, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        Position = UDim2.new(0.5, -260, 0.45, -40)
-    }):Play()
+    -- wait for the duration (or skip)
+    local start = tick()
+    while tick() - start < INTRO_DURATION do
+        if skipped then break end
+        task.wait(0.08)
+    end
+    finished = true
 
-    task.wait(1.2)
-
-    -- blink loop
-    local blinkActive = true
-    local visible = true
-    task.spawn(function()
-        local start = tick()
-        while blinkActive and (tick() - start) < (INTRO_DURATION - 1.5) do
-            task.wait(0.15)
-            visible = not visible
-            hubTag.TextTransparency = visible and 0 or 1
-            waveDeco.ImageTransparency = visible and 0.5 or 0.8
-        end
+    -- smooth exit
+    pcall(function()
+        titlePulse:Cancel()
+        glowPulse:Cancel()
+        wavePulse:Cancel()
+        hintPulse:Cancel()
     end)
-
-    task.wait(INTRO_DURATION - 1.5)
-    blinkActive = false
-
-    local fadeInfo = TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-    TweenService:Create(hubTag, fadeInfo, { TextTransparency = 1 }):Play()
-    TweenService:Create(waveImage, fadeInfo, { ImageTransparency = 1 }):Play()
+    local fadeInfo = TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    TweenService:Create(hubTag, fadeInfo, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+    TweenService:Create(logo, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Size = UDim2.fromOffset(150, 150),
+        ImageTransparency = 1,
+    }):Play()
+    TweenService:Create(glowRing, fadeInfo, { BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 200) }):Play()
+    TweenService:Create(glowStroke, fadeInfo, { Transparency = 1 }):Play()
+    TweenService:Create(subtitle, fadeInfo, { TextTransparency = 1 }):Play()
     TweenService:Create(waveDeco, fadeInfo, { ImageTransparency = 1 }):Play()
+    TweenService:Create(backdrop, fadeInfo, { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(progBack, fadeInfo, { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(progFill, fadeInfo, { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(hint, fadeInfo, { TextTransparency = 1 }):Play()
+    TweenService:Create(blur, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = 0 }):Play()
     if snd then
         TweenService:Create(snd, TweenInfo.new(0.6), { Volume = 0 }):Play()
     end
-    TweenService:Create(blur, fadeInfo, { Size = 0 }):Play()
     task.wait(0.7)
     pcall(function()
         if snd then snd:Stop(); snd:Destroy() end
@@ -2271,7 +2455,7 @@ Apex.TpStrongholdDoor = tpStrongholdDoor
 Apex.Notify = nil -- set by GUI later
 
 ----------------------------------------------------------------
--- APEX UI  (fully custom animated interface)
+-- APEX UI  (fully custom animated interface - professional build)
 ----------------------------------------------------------------
 local selectTab
 local toggleWindow
@@ -2280,19 +2464,25 @@ local ApexUI = {}
 Apex.UI = ApexUI
 
 local Theme = {
-    Background = Color3.fromRGB(13, 13, 17),
-    Panel = Color3.fromRGB(20, 20, 26),
-    Panel2 = Color3.fromRGB(27, 27, 35),
-    Accent = Color3.fromRGB(255, 45, 45),
-    AccentDark = Color3.fromRGB(150, 25, 25),
-    Text = Color3.fromRGB(235, 235, 240),
-    TextDim = Color3.fromRGB(130, 130, 142),
-    Stroke = Color3.fromRGB(45, 45, 58),
-    Good = Color3.fromRGB(70, 200, 120),
-    Warn = Color3.fromRGB(255, 170, 0),
-    Bad = Color3.fromRGB(255, 80, 80),
+    Background = Color3.fromRGB(9, 9, 13),
+    Panel = Color3.fromRGB(15, 15, 20),
+    Panel2 = Color3.fromRGB(22, 22, 30),
+    Panel3 = Color3.fromRGB(32, 32, 42),
+    Accent = Color3.fromRGB(255, 64, 64),
+    AccentSoft = Color3.fromRGB(255, 110, 110),
+    AccentDark = Color3.fromRGB(160, 28, 28),
+    AccentTint = Color3.fromRGB(46, 26, 30),
+    Text = Color3.fromRGB(243, 243, 248),
+    TextDim = Color3.fromRGB(160, 160, 175),
+    Stroke = Color3.fromRGB(54, 54, 68),
+    Good = Color3.fromRGB(80, 210, 130),
+    Warn = Color3.fromRGB(255, 176, 32),
+    Bad = Color3.fromRGB(255, 86, 86),
 }
 ApexUI.Theme = Theme
+
+local LOGO_URL = "rbxthumb://type=Asset&id=80162879592098&w=420&h=420"
+local BASE_W, BASE_H, TOPBAR_H = 740, 480, 54
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "ApexHubUI"
@@ -2305,6 +2495,9 @@ if not okCoreUI or gui.Parent == nil then
 end
 ApexUI.Gui = gui
 
+----------------------------------------------------------------
+-- HELPERS
+----------------------------------------------------------------
 local function new(class, props, parent)
     local inst = Instance.new(class)
     if props then
@@ -2333,11 +2526,56 @@ local function addStroke(inst, color, thickness, transparency)
     return s
 end
 
+local function addGradient(inst, from, to, rotation)
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, from),
+        ColorSequenceKeypoint.new(1, to),
+    })
+    g.Rotation = rotation or 90
+    g.Parent = inst
+    return g
+end
+
 local function addTo(page, inst)
     page._order = page._order + 1
     inst.LayoutOrder = page._order
     inst.Parent = page.Scroll
     return inst
+end
+
+local function hoverColor(inst, base, hovered, time)
+    local ti = TweenInfo.new(time or 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    inst.MouseEnter:Connect(function()
+        pcall(function()
+            TweenService:Create(inst, ti, hovered):Play()
+        end)
+    end)
+    inst.MouseLeave:Connect(function()
+        pcall(function()
+            TweenService:Create(inst, ti, base):Play()
+        end)
+    end)
+end
+
+local function pressPulse(inst)
+    inst.MouseButton1Click:Connect(function()
+        local ok, sc = pcall(function()
+            local s = inst:FindFirstChild("ApexPulseScale")
+            if not s then
+                s = Instance.new("UIScale")
+                s.Name = "ApexPulseScale"
+                s.Parent = inst
+            end
+            return s
+        end)
+        if not ok or not sc then return end
+        local down = TweenService:Create(sc, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.95 })
+        down:Play()
+        down.Completed:Connect(function()
+            TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+        end)
+    end)
 end
 
 local function makeDraggable(dragFrame, moveTarget, onClick, connList)
@@ -2372,13 +2610,13 @@ local function makeDraggable(dragFrame, moveTarget, onClick, connList)
 end
 
 ----------------------------------------------------------------
--- WINDOW ROOT
+-- WINDOW ROOT (responsive: scales to fit any device)
 ----------------------------------------------------------------
 local root = new("CanvasGroup", {
     Name = "Root",
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.new(0.5, 0, 0.5, 0),
-    Size = UDim2.fromOffset(660, 450),
+    Size = UDim2.fromOffset(BASE_W, BASE_H),
     BackgroundColor3 = Theme.Panel,
     BorderSizePixel = 0,
     GroupTransparency = 1,
@@ -2386,142 +2624,183 @@ local root = new("CanvasGroup", {
     ClipsDescendants = true,
 }, gui)
 ApexUI.Root = root
-addCorner(root, 12)
-addStroke(root, Theme.AccentDark, 1.4, 0.25)
+addCorner(root, 14)
+addStroke(root, Theme.AccentDark, 1.5, 0.3)
 
 local rootScale = new("UIScale", { Scale = 1 }, root)
 
-local function updateScale()
-    local cam = Workspace.CurrentCamera
-    if not cam then return end
-    local vp = cam.ViewportSize
-    rootScale.Scale = math.clamp(math.min(vp.X / 780, vp.Y / 580), 0.6, 1.1)
+local function updateScale(animate)
+    local target = 1
+    local ok = pcall(function()
+        local cam = Workspace.CurrentCamera
+        local vp = cam.ViewportSize
+        target = math.clamp(math.min(vp.X / 860, vp.Y / 600), 0.55, 1.25)
+    end)
+    if not ok then return end
+    if math.abs(rootScale.Scale - target) > 0.01 then
+        local ti = animate and TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) or TweenInfo.new(0)
+        TweenService:Create(rootScale, ti, { Scale = target }):Play()
+    end
 end
-updateScale()
+updateScale(false)
 
 ----------------------------------------------------------------
--- TOPBAR
+-- TOPBAR (logo + title + window controls)
 ----------------------------------------------------------------
-local topbar = new("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, BorderSizePixel = 0 }, root)
+local topbar = new("Frame", { Size = UDim2.new(1, 0, 0, TOPBAR_H), BackgroundTransparency = 1, BorderSizePixel = 0 }, root)
 
-local titleIcon = new("Frame", { Position = UDim2.new(0, 14, 0.5, -9), Size = UDim2.new(0, 18, 0, 18), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, topbar)
-addCorner(titleIcon, 6)
-local iconGradient = new("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 90, 90)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 90, 90)),
-    }),
-    Rotation = 0,
-}, titleIcon)
-TweenService:Create(iconGradient, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
+local logoBadge = new("Frame", { Position = UDim2.new(0, 12, 0.5, -17), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 }, topbar)
+addCorner(logoBadge, 10)
+local badgeStroke = addStroke(logoBadge, Theme.Accent, 1.5, 0.4)
+TweenService:Create(badgeStroke, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.1 }):Play()
+new("ImageLabel", {
+    BackgroundTransparency = 1, Position = UDim2.new(0.5, -13, 0.5, -13), Size = UDim2.fromOffset(26, 26),
+    Image = LOGO_URL, ScaleType = Enum.ScaleType.Fit,
+}, logoBadge)
 
 new("TextLabel", {
-    BackgroundTransparency = 1, Position = UDim2.new(0, 40, 0, 0), Size = UDim2.new(0, 150, 1, 0),
+    BackgroundTransparency = 1, Position = UDim2.new(0, 56, 0, 0), Size = UDim2.new(0, 130, 1, 0),
     Font = Enum.Font.GothamBlack, Text = "APEX HUB", TextSize = 20, TextColor3 = Theme.Text,
     TextXAlignment = Enum.TextXAlignment.Left,
 }, topbar)
+
+local verChip = new("Frame", { Position = UDim2.new(0, 190, 0.5, -9), Size = UDim2.fromOffset(30, 18), BackgroundColor3 = Theme.AccentDark, BorderSizePixel = 0 }, topbar)
+addCorner(verChip, 9)
 new("TextLabel", {
-    BackgroundTransparency = 1, Position = UDim2.new(0, 196, 0, 0), Size = UDim2.new(0, 240, 1, 0),
-    Font = Enum.Font.Gotham, Text = "99 Nights in the Forest", TextSize = 12, TextColor3 = Theme.TextDim,
-    TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 0.25,
+    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Font = Enum.Font.GothamBold,
+    Text = "v2", TextSize = 11, TextColor3 = Color3.fromRGB(255, 235, 235),
+}, verChip)
+
+new("TextLabel", {
+    BackgroundTransparency = 1, Position = UDim2.new(0, 228, 0, 0), Size = UDim2.new(0, 240, 1, 0),
+    Font = Enum.Font.Gotham, Text = "99 Nights in the Forest", TextSize = 13, TextColor3 = Theme.TextDim,
+    TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 0.2,
 }, topbar)
 
-local function topButton(text, xPos, hoverColor)
+local function topButton(text, xPos, hoverColor3)
     local b = new("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, xPos, 0.5, 0),
-        Size = UDim2.new(0, 28, 0, 28), BackgroundColor3 = Theme.Panel2, Text = text,
-        Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Theme.TextDim,
+        Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Theme.Panel2, Text = text,
+        Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Theme.TextDim,
         AutoButtonColor = false, BorderSizePixel = 0,
     }, topbar)
-    addCorner(b, 8)
+    addCorner(b, 9)
+    local sc = new("UIScale", { Scale = 1 }, b)
     b.MouseEnter:Connect(function()
-        TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = hoverColor or Theme.Stroke, TextColor3 = Theme.Text }):Play()
+        TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = hoverColor3 or Theme.Panel3, TextColor3 = Theme.Text }):Play()
+        TweenService:Create(sc, TweenInfo.new(0.15), { Scale = 1.1 }):Play()
     end)
     b.MouseLeave:Connect(function()
         TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = Theme.Panel2, TextColor3 = Theme.TextDim }):Play()
+        TweenService:Create(sc, TweenInfo.new(0.15), { Scale = 1 }):Play()
     end)
+    pressPulse(b)
     return b
 end
 
 local closeBtn = topButton("X", -10, Theme.Bad)
-local minBtn = topButton("-", -44, Theme.Warn)
+local minBtn = topButton("-", -46, Theme.Warn)
 
 makeDraggable(topbar, root, nil, Apex.Connections)
 
 ----------------------------------------------------------------
--- SIDEBAR + PAGES
+-- SIDEBAR + PAGES (sliding selection pill, animated transitions)
 ----------------------------------------------------------------
-local sidebar = new("Frame", { Position = UDim2.new(0, 10, 0, 52), Size = UDim2.new(0, 170, 1, -62), BackgroundColor3 = Theme.Background, BorderSizePixel = 0 }, root)
-addCorner(sidebar, 10)
+local TabOrder = { "Info", "Main", "Farm", "Automation", "Bring", "Combat", "Player", "ESP", "Teleports", "Server", "Settings" }
+
+local sidebar = new("Frame", { Position = UDim2.new(0, 10, 0, TOPBAR_H + 8), Size = UDim2.new(0, 192, 1, -(TOPBAR_H + 18)), BackgroundColor3 = Theme.Background, BorderSizePixel = 0 }, root)
+addCorner(sidebar, 12)
+addStroke(sidebar, Theme.Stroke, 1, 0.5)
 
 local sideScroll = new("ScrollingFrame", {
-    BackgroundTransparency = 1, Position = UDim2.new(0, 4, 0, 4), Size = UDim2.new(1, -8, 1, -28),
-    CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, Position = UDim2.new(0, 6, 0, 6), Size = UDim2.new(1, -12, 1, -44),
+    CanvasSize = UDim2.new(0, 0, 0, #TabOrder * 44),
     ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.AccentDark, BorderSizePixel = 0,
 }, sidebar)
-new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, sideScroll)
 
+-- sliding pill that highlights the selected tab
+local pill = new("Frame", {
+    Position = UDim2.new(0, 2, 0, 0), Size = UDim2.new(1, -4, 0, 40),
+    BackgroundColor3 = Theme.AccentTint, BorderSizePixel = 0, ZIndex = 0,
+}, sideScroll)
+addCorner(pill, 12)
+addStroke(pill, Theme.Accent, 1, 0.55)
+
+local userChip = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -10), Size = UDim2.new(1, -28, 0, 18), BackgroundTransparency = 1, BorderSizePixel = 0 }, sidebar)
+local userDot = new("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.new(0, 0, 0.5, -4), BackgroundColor3 = Theme.Good, BorderSizePixel = 0 }, userChip)
+addCorner(userDot, 4)
+TweenService:Create(userDot, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { BackgroundTransparency = 0.5 }):Play()
 new("TextLabel", {
-    BackgroundTransparency = 1, Position = UDim2.new(0, 10, 1, -22), Size = UDim2.new(1, -20, 0, 16),
-    Font = Enum.Font.Gotham, Text = "@" .. LocalPlayer.Name, TextSize = 11, TextColor3 = Theme.TextDim,
+    BackgroundTransparency = 1, Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(1, -14, 1, 0),
+    Font = Enum.Font.Gotham, Text = "@" .. LocalPlayer.Name, TextSize = 12, TextColor3 = Theme.TextDim,
     TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-}, sidebar)
+}, userChip)
 
-local content = new("Frame", { Position = UDim2.new(0, 188, 0, 52), Size = UDim2.new(1, -198, 1, -62), BackgroundColor3 = Theme.Background, BorderSizePixel = 0, ClipsDescendants = true }, root)
-addCorner(content, 10)
+local content = new("Frame", { Position = UDim2.new(0, 210, 0, TOPBAR_H + 8), Size = UDim2.new(1, -220, 1, -(TOPBAR_H + 18)), BackgroundColor3 = Theme.Background, BorderSizePixel = 0, ClipsDescendants = true }, root)
+addCorner(content, 12)
+addStroke(content, Theme.Stroke, 1, 0.5)
 
 local pages = {}
 local currentTab = nil
+local TAB_STRIDE = 44 -- row height 40 + 4 gap (rows are positioned manually)
 
 function selectTab(name)
     if currentTab == name then return end
     currentTab = name
+    local selIndex = 1
     for tabName, tab in pairs(pages) do
         local sel = (tabName == name)
-        TweenService:Create(tab.Indicator, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            Size = UDim2.new(0, 3, 0, sel and 14 or 0)
+        if sel then selIndex = tab.Index end
+        TweenService:Create(tab.Indicator, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = UDim2.new(0, 3, 0, sel and 18 or 0)
         }):Play()
-        TweenService:Create(tab.Dot, TweenInfo.new(0.15), { BackgroundColor3 = sel and Theme.Accent or Theme.TextDim }):Play()
-        TweenService:Create(tab.Label, TweenInfo.new(0.15), { TextColor3 = sel and Theme.Text or Theme.TextDim }):Play()
-        TweenService:Create(tab.Button, TweenInfo.new(0.15), { BackgroundTransparency = sel and 0 or 1 }):Play()
-        if tabName ~= name then tab.Page.Visible = false end
+        TweenService:Create(tab.Label, TweenInfo.new(0.16), { TextColor3 = sel and Theme.Text or Theme.TextDim }):Play()
+        if tabName ~= name then
+            tab.Page.Visible = false
+            tab.Button.BackgroundTransparency = 1
+        end
     end
+    TweenService:Create(pill, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0, 2, 0, (selIndex - 1) * TAB_STRIDE)
+    }):Play()
     local tab = pages[name]
     if tab then
         tab.Page.Visible = true
         tab.Page.GroupTransparency = 1
-        TweenService:Create(tab.Page, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        tab.Page.Position = UDim2.new(0, 4, 0, 18)
+        TweenService:Create(tab.Page, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            GroupTransparency = 0,
+            Position = UDim2.new(0, 4, 0, 4),
+        }):Play()
         tab.Scroll.CanvasPosition = Vector2.new(0, 0)
     end
 end
 ApexUI.SelectTab = selectTab
 
-local TabOrder = { "Info", "Main", "Farm", "Automation", "Bring", "Combat", "Player", "ESP", "Teleports", "Server", "Settings" }
-
 for i, name in ipairs(TabOrder) do
     local btn = new("TextButton", {
-        Text = "", Size = UDim2.new(1, -4, 0, 34), BackgroundColor3 = Theme.Panel2,
-        BackgroundTransparency = 1, AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = i,
+        Text = "", Size = UDim2.new(1, -4, 0, 40), Position = UDim2.new(0, 2, 0, (i - 1) * TAB_STRIDE),
+        BackgroundColor3 = Theme.Panel2,
+        BackgroundTransparency = 1, AutoButtonColor = false, BorderSizePixel = 0,
     }, sideScroll)
-    addCorner(btn, 8)
-    local indicator = new("Frame", { Size = UDim2.new(0, 3, 0, 0), Position = UDim2.new(0, 7, 0.5, -7), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, btn)
+    addCorner(btn, 12)
+    local indicator = new("Frame", { Size = UDim2.new(0, 3, 0, 0), Position = UDim2.new(0, 7, 0.5, -9), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, ZIndex = 2 }, btn)
     addCorner(indicator, 2)
-    local dot = new("Frame", { Size = UDim2.new(0, 8, 0, 8), Position = UDim2.new(0, 17, 0.5, -4), BackgroundColor3 = Theme.TextDim, BorderSizePixel = 0 }, btn)
-    addCorner(dot, 4)
     local lbl = new("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.new(0, 33, 0, 0), Size = UDim2.new(1, -41, 1, 0),
-        Font = Enum.Font.GothamMedium, Text = name, TextSize = 13, TextColor3 = Theme.TextDim,
-        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Position = UDim2.new(0, 30, 0, 0), Size = UDim2.new(1, -38, 1, 0),
+        Font = Enum.Font.GothamMedium, Text = name, TextSize = 14, TextColor3 = Theme.TextDim,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2,
     }, btn)
     btn.MouseEnter:Connect(function()
         if currentTab ~= name then
-            TweenService:Create(lbl, TweenInfo.new(0.12), { TextColor3 = Theme.Text }):Play()
+            TweenService:Create(btn, TweenInfo.new(0.13), { BackgroundTransparency = 0.55 }):Play()
+            TweenService:Create(lbl, TweenInfo.new(0.13), { TextColor3 = Theme.Text }):Play()
         end
     end)
     btn.MouseLeave:Connect(function()
         if currentTab ~= name then
-            TweenService:Create(lbl, TweenInfo.new(0.12), { TextColor3 = Theme.TextDim }):Play()
+            TweenService:Create(btn, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(lbl, TweenInfo.new(0.16), { TextColor3 = Theme.TextDim }):Play()
         end
     end)
     btn.MouseButton1Click:Connect(function()
@@ -2538,7 +2817,7 @@ for i, name in ipairs(TabOrder) do
         ScrollingDirection = Enum.ScrollingDirection.Y,
     }, page)
     new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
-    pages[name] = { Button = btn, Indicator = indicator, Dot = dot, Label = lbl, Page = page, Scroll = scroll, _order = 0 }
+    pages[name] = { Button = btn, Indicator = indicator, Label = lbl, Page = page, Scroll = scroll, Index = i, _order = 0 }
 end
 ApexUI.Pages = pages
 
@@ -2546,59 +2825,69 @@ ApexUI.Pages = pages
 -- UI COMPONENTS
 ----------------------------------------------------------------
 function ApexUI:Section(page, title)
-    local sec = new("Frame", { BackgroundColor3 = Theme.Panel2, Size = UDim2.new(1, -6, 0, 28), BorderSizePixel = 0 })
-    addCorner(sec, 8)
+    local sec = new("Frame", { BackgroundColor3 = Theme.Panel2, Size = UDim2.new(1, -6, 0, 30), BorderSizePixel = 0 })
+    addCorner(sec, 9)
     addTo(page, sec)
+    local bar = new("Frame", { Size = UDim2.new(0, 3, 0, 16), Position = UDim2.new(0, 10, 0.5, -8), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, sec)
+    addCorner(bar, 2)
+    local barGrad = addGradient(bar, Theme.AccentSoft, Theme.AccentDark, 90)
+    TweenService:Create(barGrad, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 270 }):Play()
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 13,
-        TextColor3 = Theme.Accent, Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -20, 1, 0),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 14,
+        TextColor3 = Theme.AccentSoft, Position = UDim2.new(0, 22, 0, 0), Size = UDim2.new(1, -32, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Left,
     }, sec)
 end
 
 function ApexUI:Paragraph(page, title, body)
     local f = new("Frame", { BackgroundColor3 = Theme.Panel2, Size = UDim2.new(1, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0 })
-    addCorner(f, 8)
+    addCorner(f, 10)
+    addStroke(f, Theme.Stroke, 1, 0.6)
     addTo(page, f)
     new("UIPadding", {
-        PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
-        PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
+        PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
     }, f)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 13,
-        TextColor3 = Theme.Text, Size = UDim2.new(1, 0, 0, 16), TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 14,
+        TextColor3 = Theme.Text, Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Left,
     }, f)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = body, TextSize = 12,
+        BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = body, TextSize = 13,
         TextColor3 = Theme.TextDim, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
         TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
     }, f)
 end
 
 function ApexUI:Toggle(page, title, default, callback)
-    local row = new("TextButton", { Text = "", Size = UDim2.new(1, -6, 0, 34), BackgroundColor3 = Theme.Panel2, AutoButtonColor = false, BorderSizePixel = 0 })
-    addCorner(row, 8)
+    local row = new("TextButton", { Text = "", Size = UDim2.new(1, -6, 0, 38), BackgroundColor3 = Theme.Panel2, AutoButtonColor = false, BorderSizePixel = 0 })
+    addCorner(row, 10)
     addTo(page, row)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 13,
-        TextColor3 = Theme.Text, Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -80, 1, 0),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 14,
+        TextColor3 = Theme.Text, Position = UDim2.new(0, 12, 0, 0), Size = UDim2.new(1, -86, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
     }, row)
-    local sw = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.new(0, 42, 0, 20), BackgroundColor3 = Theme.Background, BorderSizePixel = 0 }, row)
-    addCorner(sw, 10)
-    addStroke(sw, Theme.Stroke, 1)
-    local knob = new("Frame", { Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(0, 3, 0.5, -7), BackgroundColor3 = Theme.TextDim, BorderSizePixel = 0 }, sw)
-    addCorner(knob, 7)
+    local sw = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(46, 24), BackgroundColor3 = Theme.Background, BorderSizePixel = 0 }, row)
+    addCorner(sw, 12)
+    local swStroke = addStroke(sw, Theme.Stroke, 1)
+    local swGrad = addGradient(sw, Theme.AccentSoft, Theme.AccentDark, 0)
+    swGrad.Transparency = 1
+    local knob = new("Frame", { Size = UDim2.fromOffset(18, 18), Position = UDim2.new(0, 3, 0.5, -9), BackgroundColor3 = Theme.TextDim, BorderSizePixel = 0 }, sw)
+    addCorner(knob, 9)
     local state = default and true or false
     local function render(animate)
-        local ti = animate and TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) or TweenInfo.new(0)
+        local ti = animate and TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out) or TweenInfo.new(0)
         TweenService:Create(knob, ti, {
-            Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7),
+            Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9),
             BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Theme.TextDim,
         }):Play()
         TweenService:Create(sw, ti, { BackgroundColor3 = state and Theme.Accent or Theme.Background }):Play()
+        TweenService:Create(swStroke, TweenInfo.new(0.2), { Color = state and Theme.Accent or Theme.Stroke, Transparency = state and 0.15 or 0 }):Play()
+        TweenService:Create(swGrad, TweenInfo.new(0.2), { Transparency = state and 0.35 or 1 }):Play()
     end
     render(false)
+    hoverColor(row, { BackgroundColor3 = Theme.Panel2 }, { BackgroundColor3 = Theme.Panel3 })
     row.MouseButton1Click:Connect(function()
         state = not state
         render(true)
@@ -2611,27 +2900,28 @@ function ApexUI:Toggle(page, title, default, callback)
 end
 
 function ApexUI:Slider(page, title, min, max, step, default, suffix, callback)
-    local row = new("Frame", { Size = UDim2.new(1, -6, 0, 46), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 })
-    addCorner(row, 8)
+    local row = new("Frame", { Size = UDim2.new(1, -6, 0, 54), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 })
+    addCorner(row, 10)
     addTo(page, row)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 13,
-        TextColor3 = Theme.Text, Position = UDim2.new(0, 10, 0, 2), Size = UDim2.new(1, -90, 0, 18),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 14,
+        TextColor3 = Theme.Text, Position = UDim2.new(0, 12, 0, 4), Size = UDim2.new(1, -100, 0, 18),
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
     }, row)
     local valLbl = new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = "", TextSize = 12,
-        TextColor3 = Theme.Accent, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 2),
-        Size = UDim2.new(0, 76, 0, 18), TextXAlignment = Enum.TextXAlignment.Right,
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = "", TextSize = 13,
+        TextColor3 = Theme.AccentSoft, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 4),
+        Size = UDim2.new(0, 84, 0, 18), TextXAlignment = Enum.TextXAlignment.Right,
     }, row)
-    local trackBtn = new("TextButton", { Text = "", BackgroundTransparency = 1, Position = UDim2.new(0, 10, 0, 26), Size = UDim2.new(1, -20, 0, 16), BorderSizePixel = 0 }, row)
-    local track = new("Frame", { Position = UDim2.new(0, 0, 0.5, -3), Size = UDim2.new(1, 0, 0, 6), BackgroundColor3 = Theme.Background, BorderSizePixel = 0 }, trackBtn)
-    addCorner(track, 3)
+    local trackBtn = new("TextButton", { Text = "", BackgroundTransparency = 1, Position = UDim2.new(0, 12, 0, 30), Size = UDim2.new(1, -24, 0, 18), BorderSizePixel = 0 }, row)
+    local track = new("Frame", { Position = UDim2.new(0, 0, 0.5, -4), Size = UDim2.new(1, 0, 0, 8), BackgroundColor3 = Theme.Background, BorderSizePixel = 0 }, trackBtn)
+    addCorner(track, 4)
     local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, track)
-    addCorner(fill, 3)
-    local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(0, 12, 0, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, track)
-    addCorner(knob, 6)
-    addStroke(knob, Theme.AccentDark, 1)
+    addCorner(fill, 4)
+    addGradient(fill, Theme.AccentSoft, Theme.AccentDark, 0)
+    local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, track)
+    addCorner(knob, 8)
+    local knobStroke = addStroke(knob, Theme.AccentDark, 1.5)
 
     step = step or 1
     local function fmt(v)
@@ -2648,8 +2938,8 @@ function ApexUI:Slider(page, title, min, max, step, default, suffix, callback)
         if v < min then v = min end
         if v > max then v = max end
         valLbl.Text = fmt(v) .. (suffix or "")
-        fill.Size = UDim2.new(rel, 0, 1, 0)
-        knob.Position = UDim2.new(rel, 0, 0.5, 0)
+        TweenService:Create(fill, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(rel, 0, 1, 0) }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(rel, 0, 0.5, 0) }):Play()
         if fire then pcall(callback, v) end
     end
 
@@ -2664,6 +2954,7 @@ function ApexUI:Slider(page, title, min, max, step, default, suffix, callback)
     trackBtn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
+            TweenService:Create(knob, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(20, 20) }):Play()
             setFromX(input.Position.X, true)
         end
     end)
@@ -2674,6 +2965,9 @@ function ApexUI:Slider(page, title, min, max, step, default, suffix, callback)
     end)
     local c2 = UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            if dragging then
+                TweenService:Create(knob, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(16, 16) }):Play()
+            end
             dragging = false
         end
     end)
@@ -2682,47 +2976,47 @@ function ApexUI:Slider(page, title, min, max, step, default, suffix, callback)
 end
 
 function ApexUI:Button(page, title, callback, accent)
-    local btn = new("TextButton", { Size = UDim2.new(1, -6, 0, 32), BackgroundColor3 = accent and Theme.AccentDark or Theme.Panel2, Text = "", AutoButtonColor = false, BorderSizePixel = 0 })
-    addCorner(btn, 8)
-    if not accent then addStroke(btn, Theme.Stroke, 1) end
+    local btn = new("TextButton", { Size = UDim2.new(1, -6, 0, 36), BackgroundColor3 = accent and Theme.AccentDark or Theme.Panel2, Text = "", AutoButtonColor = false, BorderSizePixel = 0 })
+    addCorner(btn, 10)
+    if accent then
+        addGradient(btn, Color3.fromRGB(200, 46, 46), Theme.AccentDark, 0)
+    else
+        addStroke(btn, Theme.Stroke, 1)
+    end
     addTo(page, btn)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamSemibold, Text = title, TextSize = 13,
+        BackgroundTransparency = 1, Font = Enum.Font.GothamSemibold, Text = title, TextSize = 14,
         TextColor3 = Theme.Text, Size = UDim2.new(1, -16, 1, 0), Position = UDim2.new(0, 8, 0, 0),
         TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd,
     }, btn)
-    btn.MouseEnter:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = accent and Theme.Accent or Theme.Background }):Play()
-    end)
-    btn.MouseLeave:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = accent and Theme.AccentDark or Theme.Panel2 }):Play()
-    end)
+    if accent then
+        hoverColor(btn, { BackgroundColor3 = Theme.AccentDark }, { BackgroundColor3 = Theme.Accent })
+    else
+        hoverColor(btn, { BackgroundColor3 = Theme.Panel2 }, { BackgroundColor3 = Theme.Panel3 })
+    end
+    pressPulse(btn)
     btn.MouseButton1Click:Connect(function()
         pcall(callback)
     end)
 end
 
 function ApexUI:ButtonRow(page, titles, callbacks)
-    local holder = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 32), BorderSizePixel = 0 })
+    local holder = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 36), BorderSizePixel = 0 })
     addTo(page, holder)
     for i = 1, 2 do
         local btn = new("TextButton", {
             Size = UDim2.new(0.5, -4, 1, 0), Position = UDim2.new((i - 1) * 0.5, i == 1 and 0 or 4, 0, 0),
             BackgroundColor3 = Theme.Panel2, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
         }, holder)
-        addCorner(btn, 8)
+        addCorner(btn, 10)
         addStroke(btn, Theme.Stroke, 1)
         new("TextLabel", {
-            BackgroundTransparency = 1, Font = Enum.Font.GothamSemibold, Text = titles[i] or "", TextSize = 12,
+            BackgroundTransparency = 1, Font = Enum.Font.GothamSemibold, Text = titles[i] or "", TextSize = 13,
             TextColor3 = Theme.Text, Size = UDim2.new(1, -12, 1, 0), Position = UDim2.new(0, 6, 0, 0),
             TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd,
         }, btn)
-        btn.MouseEnter:Connect(function()
-            TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = Theme.Background }):Play()
-        end)
-        btn.MouseLeave:Connect(function()
-            TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = Theme.Panel2 }):Play()
-        end)
+        hoverColor(btn, { BackgroundColor3 = Theme.Panel2 }, { BackgroundColor3 = Theme.Panel3 })
+        pressPulse(btn)
         btn.MouseButton1Click:Connect(function()
             if callbacks[i] then pcall(callbacks[i]) end
         end)
@@ -2730,13 +3024,16 @@ function ApexUI:ButtonRow(page, titles, callbacks)
 end
 
 function ApexUI:StatusRow(page, initialText)
-    local f = new("Frame", { BackgroundColor3 = Theme.Panel2, Size = UDim2.new(1, -6, 0, 30), BorderSizePixel = 0 })
-    addCorner(f, 8)
+    local f = new("Frame", { BackgroundColor3 = Theme.Panel2, Size = UDim2.new(1, -6, 0, 32), BorderSizePixel = 0 })
+    addCorner(f, 10)
     addTo(page, f)
+    local dot = new("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.new(0, 12, 0.5, -4), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, f)
+    addCorner(dot, 4)
+    TweenService:Create(dot, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { BackgroundTransparency = 0.4 }):Play()
     local lbl = new("TextLabel", {
         BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = initialText or "Status: Idle",
-        TextSize = 12, TextColor3 = Theme.TextDim, Position = UDim2.new(0, 10, 0, 0),
-        Size = UDim2.new(1, -20, 1, 0), TextXAlignment = Enum.TextXAlignment.Left,
+        TextSize = 13, TextColor3 = Theme.TextDim, Position = UDim2.new(0, 28, 0, 0),
+        Size = UDim2.new(1, -38, 1, 0), TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
     }, f)
     return lbl
@@ -2746,69 +3043,67 @@ function ApexUI:ChipGrid(page, items, initial, callback)
     local holder = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0 })
     addTo(page, holder)
     new("UIGridLayout", {
-        CellSize = UDim2.new(0.5, -5, 0, 26), CellPadding = UDim2.new(0, 5, 0, 4),
+        CellSize = UDim2.new(0.5, -5, 0, 28), CellPadding = UDim2.new(0, 5, 0, 5),
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, holder)
     for i, name in ipairs(items) do
         local on = initial and initial[name] == true
         local chip = new("TextButton", { Text = "", BackgroundColor3 = on and Theme.AccentDark or Theme.Panel2, AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = i }, holder)
-        addCorner(chip, 13)
-        addStroke(chip, Theme.Stroke, 1)
+        addCorner(chip, 14)
+        local chipStroke = addStroke(chip, on and Theme.Accent or Theme.Stroke, 1, on and 0.1 or 0)
         local lbl = new("TextLabel", {
             BackgroundTransparency = 1, Size = UDim2.new(1, -10, 1, 0), Position = UDim2.new(0, 10, 0, 0),
-            Text = name, Font = Enum.Font.GothamMedium, TextSize = 12,
+            Text = name, Font = Enum.Font.GothamMedium, TextSize = 13,
             TextColor3 = on and Theme.Text or Theme.TextDim, TextXAlignment = Enum.TextXAlignment.Center,
             TextTruncate = Enum.TextTruncate.AtEnd,
         }, chip)
         chip.MouseEnter:Connect(function()
-            if not on then
-                TweenService:Create(chip, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Background }):Play()
-            end
+            TweenService:Create(chip, TweenInfo.new(0.12), { BackgroundColor3 = on and Theme.Accent or Theme.Panel3 }):Play()
         end)
         chip.MouseLeave:Connect(function()
-            if not on then
-                TweenService:Create(chip, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Panel2 }):Play()
-            end
+            TweenService:Create(chip, TweenInfo.new(0.12), { BackgroundColor3 = on and Theme.AccentDark or Theme.Panel2 }):Play()
         end)
         chip.MouseButton1Click:Connect(function()
             on = not on
-            TweenService:Create(chip, TweenInfo.new(0.15), { BackgroundColor3 = on and Theme.AccentDark or Theme.Panel2 }):Play()
-            TweenService:Create(lbl, TweenInfo.new(0.15), { TextColor3 = on and Theme.Text or Theme.TextDim }):Play()
+            TweenService:Create(chip, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { BackgroundColor3 = on and Theme.AccentDark or Theme.Panel2 }):Play()
+            TweenService:Create(chipStroke, TweenInfo.new(0.16), { Color = on and Theme.Accent or Theme.Stroke, Transparency = on and 0.1 or 0 }):Play()
+            TweenService:Create(lbl, TweenInfo.new(0.16), { TextColor3 = on and Theme.Text or Theme.TextDim }):Play()
             pcall(callback, name, on)
         end)
     end
 end
 
 function ApexUI:Dropdown(page, title, options, multi, default, callback)
-    local container = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 34), BorderSizePixel = 0 })
+    local container = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 38), BorderSizePixel = 0 })
     addTo(page, container)
-    local head = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Theme.Panel2, AutoButtonColor = false, BorderSizePixel = 0 }, container)
-    addCorner(head, 8)
+    local head = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = Theme.Panel2, AutoButtonColor = false, BorderSizePixel = 0 }, container)
+    addCorner(head, 10)
     addStroke(head, Theme.Stroke, 1)
+    hoverColor(head, { BackgroundColor3 = Theme.Panel2 }, { BackgroundColor3 = Theme.Panel3 })
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 13,
-        TextColor3 = Theme.Text, Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(0.45, -20, 1, 0),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 14,
+        TextColor3 = Theme.Text, Position = UDim2.new(0, 12, 0, 0), Size = UDim2.new(0.45, -22, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
     }, head)
     local valueLbl = new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = "", TextSize = 12,
-        TextColor3 = Theme.TextDim, Position = UDim2.new(0.45, 0, 0, 0), Size = UDim2.new(1, -52, 1, 0),
+        BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = "", TextSize = 13,
+        TextColor3 = Theme.TextDim, Position = UDim2.new(0.45, 0, 0, 0), Size = UDim2.new(1, -54, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
     }, head)
     local chevron = new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = "v", TextSize = 14,
-        TextColor3 = Theme.Accent, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = "v", TextSize = 15,
+        TextColor3 = Theme.Accent, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
         Size = UDim2.new(0, 16, 1, 0),
     }, head)
-    local listHolder = new("Frame", { Position = UDim2.new(0, 0, 0, 38), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = Theme.Panel2, ClipsDescendants = true, BorderSizePixel = 0, Visible = false }, container)
-    addCorner(listHolder, 8)
+    local listHolder = new("Frame", { Position = UDim2.new(0, 0, 0, 42), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = Theme.Panel2, ClipsDescendants = true, BorderSizePixel = 0, Visible = false }, container)
+    addCorner(listHolder, 10)
     addStroke(listHolder, Theme.Stroke, 1)
     local list = new("ScrollingFrame", {
         BackgroundTransparency = 1, Position = UDim2.new(0, 4, 0, 4), Size = UDim2.new(1, -8, 1, -8),
         AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 0),
         ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.AccentDark, BorderSizePixel = 0,
     }, listHolder)
-    new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+    new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 
     local expanded = false
     local selectedSet = {}
@@ -2817,7 +3112,7 @@ function ApexUI:Dropdown(page, title, options, multi, default, callback)
     local setExpanded
 
     local function listHeight()
-        return math.min(#currentOptions, 8) * 26 + 10
+        return math.min(#currentOptions, 8) * 31 + 8
     end
 
     local function updateValueLabel()
@@ -2825,8 +3120,10 @@ function ApexUI:Dropdown(page, title, options, multi, default, callback)
             local n = 0
             for _ in pairs(selectedSet) do n = n + 1 end
             valueLbl.Text = n == 0 and "None" or (tostring(n) .. " selected")
+            valueLbl.TextColor3 = n > 0 and Theme.AccentSoft or Theme.TextDim
         else
             valueLbl.Text = selectedSingle or "Select..."
+            valueLbl.TextColor3 = selectedSingle and Theme.AccentSoft or Theme.TextDim
         end
     end
 
@@ -2835,25 +3132,31 @@ function ApexUI:Dropdown(page, title, options, multi, default, callback)
             if child:IsA("TextButton") then child:Destroy() end
         end
         for i, opt in ipairs(currentOptions) do
-            local row = new("TextButton", { Text = "", Size = UDim2.new(1, -4, 0, 24), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.35, AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = i }, list)
-            addCorner(row, 6)
-            local dot = new("Frame", { Size = UDim2.new(0, 10, 0, 10), Position = UDim2.new(0, 8, 0.5, -5), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 }, row)
-            addCorner(dot, 5)
+            local row = new("TextButton", { Text = "", Size = UDim2.new(1, -4, 0, 28), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.35, AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = i }, list)
+            addCorner(row, 8)
+            local dot = new("Frame", { Size = UDim2.fromOffset(12, 12), Position = UDim2.new(0, 9, 0.5, -6), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 }, row)
+            addCorner(dot, 6)
             local isSel = multi and selectedSet[opt] or selectedSingle == opt
             if isSel then dot.BackgroundColor3 = Theme.Accent end
             new("TextLabel", {
-                BackgroundTransparency = 1, Position = UDim2.new(0, 24, 0, 0), Size = UDim2.new(1, -30, 1, 0),
-                Text = opt, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = Theme.Text,
+                BackgroundTransparency = 1, Position = UDim2.new(0, 27, 0, 0), Size = UDim2.new(1, -33, 1, 0),
+                Text = opt, Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = Theme.Text,
                 TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
             }, row)
+            row.MouseEnter:Connect(function()
+                TweenService:Create(row, TweenInfo.new(0.1), { BackgroundTransparency = 0.1 }):Play()
+            end)
+            row.MouseLeave:Connect(function()
+                TweenService:Create(row, TweenInfo.new(0.12), { BackgroundTransparency = 0.35 }):Play()
+            end)
             row.MouseButton1Click:Connect(function()
                 if multi then
                     if selectedSet[opt] then
                         selectedSet[opt] = nil
-                        dot.BackgroundColor3 = Theme.Panel2
+                        TweenService:Create(dot, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Panel2 }):Play()
                     else
                         selectedSet[opt] = true
-                        dot.BackgroundColor3 = Theme.Accent
+                        TweenService:Create(dot, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { BackgroundColor3 = Theme.Accent }):Play()
                     end
                     updateValueLabel()
                     local arr = {}
@@ -2875,10 +3178,10 @@ function ApexUI:Dropdown(page, title, options, multi, default, callback)
     setExpanded = function(v)
         expanded = v
         listHolder.Visible = true
-        local ti = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-        TweenService:Create(container, ti, { Size = UDim2.new(1, -6, 0, v and (34 + 4 + listHeight()) or 34) }):Play()
+        local ti = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+        TweenService:Create(container, ti, { Size = UDim2.new(1, -6, 0, v and (38 + 4 + listHeight()) or 38) }):Play()
         TweenService:Create(listHolder, ti, { Size = UDim2.new(1, 0, 0, v and listHeight() or 0) }):Play()
-        chevron.Text = v and "^" or "v"
+        TweenService:Create(chevron, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = v and 180 or 0 }):Play()
     end
 
     head.MouseButton1Click:Connect(function()
@@ -2916,20 +3219,22 @@ function ApexUI:Dropdown(page, title, options, multi, default, callback)
 end
 
 ----------------------------------------------------------------
--- COLOR PICKER POPUP (shared)
+-- COLOR PICKER POPUP (animated)
 ----------------------------------------------------------------
 local colorPopup = nil
 local function ensureColorPopup()
     if colorPopup then return colorPopup end
-    local holder = new("Frame", {
+    local holder = new("CanvasGroup", {
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.fromOffset(250, 218), BackgroundColor3 = Theme.Panel, Visible = false,
-        BorderSizePixel = 0, ZIndex = 50,
+        Size = UDim2.fromOffset(260, 232), BackgroundColor3 = Theme.Panel, Visible = false,
+        BorderSizePixel = 0, ZIndex = 50, GroupTransparency = 0,
     }, gui)
-    addCorner(holder, 10)
-    addStroke(holder, Theme.AccentDark, 1.2)
-    local preview = new("Frame", { Position = UDim2.new(0, 10, 0, 10), Size = UDim2.new(1, -20, 0, 26), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 51 }, holder)
-    addCorner(preview, 6)
+    addCorner(holder, 12)
+    addStroke(holder, Theme.AccentDark, 1.2, 0.2)
+    local popupScale = new("UIScale", { Scale = 1 }, holder)
+    local preview = new("Frame", { Position = UDim2.new(0, 12, 0, 12), Size = UDim2.new(1, -24, 0, 28), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 51 }, holder)
+    addCorner(preview, 8)
+    addStroke(preview, Theme.Stroke, 1)
     local onChange = nil
     local current = Color3.new(1, 1, 1)
     local sliders = {}
@@ -2951,19 +3256,19 @@ local function ensureColorPopup()
     local names = { "R", "G", "B" }
     local trackColors = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 255, 120), Color3.fromRGB(80, 140, 255) }
     for i = 1, 3 do
-        local y = 46 + (i - 1) * 32
+        local y = 50 + (i - 1) * 34
         new("TextLabel", {
-            BackgroundTransparency = 1, Position = UDim2.new(0, 10, 0, y), Size = UDim2.new(0, 20, 0, 20),
-            Text = names[i], Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Theme.Text, ZIndex = 51,
+            BackgroundTransparency = 1, Position = UDim2.new(0, 12, 0, y), Size = UDim2.new(0, 20, 0, 20),
+            Text = names[i], Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = Theme.Text, ZIndex = 51,
         }, holder)
-        local track = new("TextButton", { Text = "", BackgroundTransparency = 1, Position = UDim2.new(0, 36, 0, y + 4), Size = UDim2.new(1, -116, 0, 12), ZIndex = 51 }, holder)
-        local tr = new("Frame", { Size = UDim2.new(1, 0, 0, 5), Position = UDim2.new(0, 0, 0.5, -2.5), BackgroundColor3 = Theme.Background, BorderSizePixel = 0, ZIndex = 52 }, track)
+        local track = new("TextButton", { Text = "", BackgroundTransparency = 1, Position = UDim2.new(0, 38, 0, y + 4), Size = UDim2.new(1, -122, 0, 12), ZIndex = 51 }, holder)
+        local tr = new("Frame", { Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, -3), BackgroundColor3 = Theme.Background, BorderSizePixel = 0, ZIndex = 52 }, track)
         addCorner(tr, 3)
         local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = trackColors[i], BorderSizePixel = 0, ZIndex = 52 }, tr)
         addCorner(fill, 3)
         local valLbl = new("TextLabel", {
-            BackgroundTransparency = 1, Position = UDim2.new(1, -70, 0, y + 2), Size = UDim2.new(0, 60, 0, 18),
-            Text = "0", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = Theme.TextDim,
+            BackgroundTransparency = 1, Position = UDim2.new(1, -74, 0, y + 2), Size = UDim2.new(0, 60, 0, 18),
+            Text = "0", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = Theme.TextDim,
             TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 51,
         }, holder)
         sliders[i] = { fill = fill, val = valLbl }
@@ -2997,13 +3302,20 @@ local function ensureColorPopup()
     end
 
     local doneBtn = new("TextButton", {
-        Position = UDim2.new(0, 10, 1, -36), Size = UDim2.new(1, -20, 0, 28),
+        Position = UDim2.new(0, 12, 1, -40), Size = UDim2.new(1, -24, 0, 30),
         BackgroundColor3 = Theme.AccentDark, Text = "Done", Font = Enum.Font.GothamBold,
-        TextSize = 13, TextColor3 = Theme.Text, AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 51,
+        TextSize = 14, TextColor3 = Theme.Text, AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 51,
     }, holder)
-    addCorner(doneBtn, 8)
+    addCorner(doneBtn, 9)
+    addGradient(doneBtn, Color3.fromRGB(200, 46, 46), Theme.AccentDark, 0)
+    hoverColor(doneBtn, { BackgroundColor3 = Theme.AccentDark }, { BackgroundColor3 = Theme.Accent })
     doneBtn.MouseButton1Click:Connect(function()
-        holder.Visible = false
+        local t = TweenService:Create(popupScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.9 })
+        t:Play()
+        t.Completed:Connect(function()
+            holder.Visible = false
+            popupScale.Scale = 1
+        end)
     end)
 
     setColor(Color3.new(1, 1, 1), false)
@@ -3012,27 +3324,36 @@ local function ensureColorPopup()
             onChange = cb
             setColor(color, false)
             holder.Visible = true
+            popupScale.Scale = 0.85
+            TweenService:Create(popupScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
         end,
     }
     return colorPopup
 end
 
 function ApexUI:ColorPicker(page, title, default, callback)
-    local row = new("Frame", { Size = UDim2.new(1, -6, 0, 34), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 })
-    addCorner(row, 8)
+    local row = new("Frame", { Size = UDim2.new(1, -6, 0, 38), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0 })
+    addCorner(row, 10)
     addTo(page, row)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 13,
-        TextColor3 = Theme.Text, Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -80, 1, 0),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = title, TextSize = 14,
+        TextColor3 = Theme.Text, Position = UDim2.new(0, 12, 0, 0), Size = UDim2.new(1, -86, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
     }, row)
     local swatch = new("TextButton", {
-        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
-        Size = UDim2.new(0, 52, 0, 20), BackgroundColor3 = default, Text = "",
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
+        Size = UDim2.fromOffset(56, 24), BackgroundColor3 = default, Text = "",
         AutoButtonColor = false, BorderSizePixel = 0,
     }, row)
-    addCorner(swatch, 6)
+    addCorner(swatch, 7)
     addStroke(swatch, Theme.Stroke, 1)
+    local swScale = new("UIScale", { Scale = 1 }, swatch)
+    swatch.MouseEnter:Connect(function()
+        TweenService:Create(swScale, TweenInfo.new(0.14), { Scale = 1.1 }):Play()
+    end)
+    swatch.MouseLeave:Connect(function()
+        TweenService:Create(swScale, TweenInfo.new(0.14), { Scale = 1 }):Play()
+    end)
     swatch.MouseButton1Click:Connect(function()
         local popup = ensureColorPopup()
         popup.Open(swatch.BackgroundColor3, function(c)
@@ -3043,11 +3364,11 @@ function ApexUI:ColorPicker(page, title, default, callback)
 end
 
 ----------------------------------------------------------------
--- NOTIFICATIONS
+-- NOTIFICATIONS (slide + fade + progress bar)
 ----------------------------------------------------------------
 local notifHolder = new("Frame", {
     AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -14),
-    Size = UDim2.new(0, 290, 0, 240), BackgroundTransparency = 1, BorderSizePixel = 0,
+    Size = UDim2.new(0, 310, 0, 260), BackgroundTransparency = 1, BorderSizePixel = 0,
 }, gui)
 new("UIListLayout", {
     Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
@@ -3061,28 +3382,28 @@ Apex.Notify = function(title, text, duration)
         Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = Theme.Panel2, BorderSizePixel = 0,
         GroupTransparency = 1, ClipsDescendants = true,
     }, notifHolder)
-    addCorner(card, 10)
+    addCorner(card, 12)
     addStroke(card, Theme.Stroke, 1)
-    local bar = new("Frame", { Size = UDim2.new(0, 3, 1, -12), Position = UDim2.new(0, 7, 0, 6), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, card)
+    local bar = new("Frame", { Size = UDim2.new(0, 3, 1, -14), Position = UDim2.new(0, 8, 0, 7), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, card)
     addCorner(bar, 2)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 13,
-        TextColor3 = Theme.Text, Position = UDim2.new(0, 18, 0, 7), Size = UDim2.new(1, -28, 0, 16),
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 14,
+        TextColor3 = Theme.Text, Position = UDim2.new(0, 20, 0, 8), Size = UDim2.new(1, -30, 0, 17),
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
     }, card)
     new("TextLabel", {
-        BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = text, TextSize = 12,
-        TextColor3 = Theme.TextDim, TextWrapped = true, Position = UDim2.new(0, 18, 0, 25),
-        Size = UDim2.new(1, -28, 0, 30), TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = text, TextSize = 13,
+        TextColor3 = Theme.TextDim, TextWrapped = true, Position = UDim2.new(0, 20, 0, 27),
+        Size = UDim2.new(1, -30, 0, 32), TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Top,
     }, card)
     local prog = new("Frame", { Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0 }, card)
-    TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-        Size = UDim2.new(1, 0, 0, 62), GroupTransparency = 0,
+    TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(1, 0, 0, 66), GroupTransparency = 0,
     }):Play()
     TweenService:Create(prog, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) }):Play()
     task.delay(duration, function()
-        local t = TweenService:Create(card, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        local t = TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
             Size = UDim2.new(1, 0, 0, 0), GroupTransparency = 1,
         })
         t:Play()
@@ -3097,27 +3418,27 @@ end
 ----------------------------------------------------------------
 local fpsHud = new("Frame", {
     AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12),
-    Size = UDim2.new(0, 170, 0, 26), BackgroundColor3 = Theme.Panel2, BackgroundTransparency = 0.15,
+    Size = UDim2.fromOffset(180, 28), BackgroundColor3 = Theme.Panel2, BackgroundTransparency = 0.15,
     Visible = false, BorderSizePixel = 0,
 }, gui)
-addCorner(fpsHud, 8)
+addCorner(fpsHud, 10)
 addStroke(fpsHud, Theme.Stroke, 1)
 local fpsLbl = new("TextLabel", {
     BackgroundTransparency = 1, Size = UDim2.new(1, -12, 1, 0), Position = UDim2.new(0, 6, 0, 0),
-    Font = Enum.Font.Gotham, Text = "FPS: --  Ping: --ms", TextSize = 12, TextColor3 = Theme.Good,
+    Font = Enum.Font.GothamBold, Text = "FPS: --  Ping: --ms", TextSize = 13, TextColor3 = Theme.Good,
     TextXAlignment = Enum.TextXAlignment.Center,
 }, fpsHud)
 
 local statsHud = new("Frame", {
-    AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 44),
-    Size = UDim2.new(0, 260, 0, 26), BackgroundColor3 = Theme.Panel2, BackgroundTransparency = 0.15,
+    AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 46),
+    Size = UDim2.fromOffset(280, 28), BackgroundColor3 = Theme.Panel2, BackgroundTransparency = 0.15,
     Visible = false, BorderSizePixel = 0,
 }, gui)
-addCorner(statsHud, 8)
+addCorner(statsHud, 10)
 addStroke(statsHud, Theme.Stroke, 1)
 local statsLbl = new("TextLabel", {
     BackgroundTransparency = 1, Size = UDim2.new(1, -12, 1, 0), Position = UDim2.new(0, 6, 0, 0),
-    Font = Enum.Font.Gotham, Text = "Wood -- | Gems -- | Scrap -- | Candy --", TextSize = 11,
+    Font = Enum.Font.Gotham, Text = "Wood -- | Gems -- | Scrap -- | Candy --", TextSize = 13,
     TextColor3 = Theme.Text, TextXAlignment = Enum.TextXAlignment.Center,
 }, statsHud)
 
@@ -3159,7 +3480,7 @@ loop(function()
 end)
 
 ----------------------------------------------------------------
--- WINDOW OPEN / CLOSE / MINIMIZE + FLOATING BUTTON + KEYBIND
+-- WINDOW OPEN / CLOSE / MINIMIZE + FLOATING LOGO BUTTON + KEYBIND
 ----------------------------------------------------------------
 local hideToken = 0
 function toggleWindow(force)
@@ -3171,12 +3492,17 @@ function toggleWindow(force)
     if target then
         root.Visible = true
         root.GroupTransparency = 1
+        root.Position = UDim2.new(0.5, 0, 0.5, 16)
         local s = rootScale.Scale
-        rootScale.Scale = s * 0.92
-        TweenService:Create(rootScale, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = s }):Play()
-        TweenService:Create(root, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        rootScale.Scale = s * 0.9
+        TweenService:Create(rootScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = s }):Play()
+        TweenService:Create(root, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            GroupTransparency = 0,
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+        }):Play()
     else
         local token = hideToken
+        TweenService:Create(rootScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = rootScale.Scale * 0.95 }):Play()
         local t = TweenService:Create(root, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 })
         t:Play()
         t.Completed:Connect(function()
@@ -3191,11 +3517,11 @@ ApexUI.ToggleWindow = toggleWindow
 local minimized = false
 minBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
-    local ti = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    local ti = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
     if minimized then
-        TweenService:Create(root, ti, { Size = UDim2.fromOffset(660, 46) }):Play()
+        TweenService:Create(root, ti, { Size = UDim2.fromOffset(BASE_W, TOPBAR_H) }):Play()
     else
-        TweenService:Create(root, ti, { Size = UDim2.fromOffset(660, 450) }):Play()
+        TweenService:Create(root, ti, { Size = UDim2.fromOffset(BASE_W, BASE_H) }):Play()
     end
 end)
 closeBtn.MouseButton1Click:Connect(function()
@@ -3204,30 +3530,29 @@ end)
 
 local openBtn = new("CanvasGroup", {
     AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.88, 0, 0.3, 0),
-    Size = UDim2.fromOffset(52, 52), BackgroundColor3 = Theme.Panel, BorderSizePixel = 0,
+    Size = UDim2.fromOffset(56, 56), BackgroundColor3 = Theme.Panel, BorderSizePixel = 0,
 }, gui)
-addCorner(openBtn, 26)
-addStroke(openBtn, Theme.Accent, 2)
-local rainbow = new("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 60, 60)),
-        ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 170, 0)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 255, 120)),
-        ColorSequenceKeypoint.new(0.75, Color3.fromRGB(80, 140, 255)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 60, 60)),
-    }),
-    Rotation = 0,
+addCorner(openBtn, 28)
+addStroke(openBtn, Theme.Accent, 2, 0.25)
+local glowHalo = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+    Size = UDim2.fromOffset(74, 74), BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.88,
+    BorderSizePixel = 0, ZIndex = 0,
 }, openBtn)
-TweenService:Create(rainbow, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
-new("TextLabel", {
-    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Text = "A",
-    Font = Enum.Font.GothamBlack, TextSize = 24, TextColor3 = Color3.fromRGB(255, 255, 255),
+addCorner(glowHalo, 37)
+local haloGrad = addGradient(glowHalo, Theme.Accent, Color3.fromRGB(120, 20, 20), 0)
+TweenService:Create(haloGrad, TweenInfo.new(3.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
+new("ImageLabel", {
+    BackgroundTransparency = 1, Size = UDim2.new(1, -24, 1, -24), Position = UDim2.new(0, 12, 0, 12),
+    Image = LOGO_URL, ScaleType = Enum.ScaleType.Fit, ZIndex = 2,
 }, openBtn)
+local openPulse = new("UIScale", { Scale = 1 }, openBtn)
+TweenService:Create(openPulse, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
 openBtn.MouseEnter:Connect(function()
-    TweenService:Create(openBtn, TweenInfo.new(0.15), { Size = UDim2.fromOffset(58, 58) }):Play()
+    TweenService:Create(openBtn, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(62, 62) }):Play()
 end)
 openBtn.MouseLeave:Connect(function()
-    TweenService:Create(openBtn, TweenInfo.new(0.15), { Size = UDim2.fromOffset(52, 52) }):Play()
+    TweenService:Create(openBtn, TweenInfo.new(0.16), { Size = UDim2.fromOffset(56, 56) }):Play()
 end)
 makeDraggable(openBtn, openBtn, function() toggleWindow() end, Apex.Connections)
 
@@ -3241,11 +3566,11 @@ do
     table.insert(Apex.Connections, conn)
 end
 
--- keep viewport scale fresh
+-- keep device scale fresh (window size follows the screen)
 loop(function()
     while gui.Parent do
-        updateScale()
-        task.wait(2)
+        updateScale(true)
+        task.wait(1.5)
     end
 end)
 
